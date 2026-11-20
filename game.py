@@ -4,6 +4,7 @@ import pygame
 import constants as c
 from pathlib import Path
 import numpy as np
+import os
 
 # Action targets
 REVEAL, FLAG, CHORD = 0, 1, 2
@@ -46,14 +47,34 @@ class ClickLogger:
         print("decision:", action)
 
     def save(self, path: str | Path) -> None:
+        """Afegeix les dades guardades al dataset de `path` (el crea si no existeix)."""
         if not self.windows:
             return
-        np.savez_compressed(
-            path + f"_{len(self.actions)}.npz",
-            X=np.stack(self.windows),                    # (N, 5, 5) int8
-            y=np.array(self.actions, dtype=np.int8),     # (N,)
-            game_id=np.array(self.game_ids, dtype=np.int32),
-        )
+        path = Path(path).with_suffix(".npz")
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        X = np.stack(self.windows).astype(np.int8)
+        y = np.array(self.actions, dtype=np.int8)
+        gid = np.array(self.game_ids, dtype=np.int32)
+
+        if path.exists():
+            with np.load(path) as old:
+                if old["X"].shape[1:] != X.shape[1:]:
+                    raise ValueError(
+                        f"Finestres incompatibles: {old['X'].shape[1:]} vs {X.shape[1:]}")
+                # game_id restarts at 0 in every run, so shift it past the existing ones
+                gid = gid + (int(old["game_id"].max()) + 1 if len(old["game_id"]) else 0)
+                X = np.concatenate([old["X"], X])
+                y = np.concatenate([old["y"], y])
+                gid = np.concatenate([old["game_id"], gid])
+
+        tmp = path.with_name(path.stem + ".tmp.npz")
+        np.savez_compressed(tmp, X=X, y=y, game_id=gid)
+        os.replace(tmp, path)       # atomic: a crash can't corrupt the existing dataset
+        print(f"new dataset has {y.size} rows")
+        self.clear()
+
+
 
     def clear(self) -> None:
         self.windows.clear(); self.actions.clear(); self.game_ids.clear()
@@ -185,7 +206,10 @@ class MinesweeperGame:
         while a:
             for event in pygame.event.get():
                 if event.type == pygame.MOUSEBUTTONDOWN:
-                    return
+                    return True
+                elif event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_SPACE:
+                        return False
 
     def play(self, display):
         running = True
@@ -194,6 +218,8 @@ class MinesweeperGame:
                 for event in pygame.event.get():
                     if event.type == pygame.QUIT:
                         print("Window closed, quitting game")
+                        self.logger.save(f"data/game")
+                        self.logger.clear()
                         running = False
                     elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                         #clic esq
@@ -219,23 +245,33 @@ class MinesweeperGame:
                         self.flag_cell(i, j, display)
 
             except GameOver as e:
-                self.logger.save(f"data/game_{int(time.time())}")
+                self.logger.save(f"data/game")
                 self.logger.clear()
                 if e.won:
                     print("Displaying Victory Screen...")
+                    return True
                 else:
-                    self.bomb_exploded(display)
+                    return self.bomb_exploded(display)
+
                 running = False   
         pygame.quit()
-        return
+        return False
+
+def newgame(display):
+    newgame = MinesweeperGame()
+    display = newgame.init_board()
+    continua_jugant = newgame.play(display)
+
+    return continua_jugant
 
 def main():
     game = MinesweeperGame()
-    for a in game.tauler.get_hidden_board():
-        print(a)
 
     display = game.init_board()
-    game.play(display)
+    playing = True
+    while playing:
+        playing = newgame(display)
+    print("Stopped playing")
     return
 
 if __name__ == "__main__":

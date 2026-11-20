@@ -56,7 +56,7 @@ class Board:
         nbombs = int(w*h*0.15)
         board = [[0 for _ in range(w)] for _ in range(h)]                
 
-        random.seed(1234)
+        # random.seed(1234)
         placed_bombs = 0
         while placed_bombs < nbombs:
             i, j = random.randint(0, h-1), random.randint(0, w-1)
