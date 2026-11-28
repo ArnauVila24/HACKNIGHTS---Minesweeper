@@ -226,10 +226,11 @@ class MinesweeperGame:
                         x, y = event.pos
                         i, j = y // c.CELLSIZE_PIXELS, x // c.CELLSIZE_PIXELS
 
-                        if 1 <= self.tauler.shown_board[i][j] <= 8:
-                            self.logger.log_click(self.tauler.get_board(), i, j, CHORD)
+                        if self.tauler.is_number(i, j) and self.tauler.has_hidden_neighbours(i, j):                            
                             updated_cells = self.tauler.chord(i, j)
-                        else:
+                            if updated_cells:
+                                self.logger.log_click(self.tauler.get_board(), i, j, CHORD)
+                        elif self.tauler.shown_board[i][j] == c.HIDDEN_CELL:
                             self.logger.log_click(self.tauler.get_board(), i, j, REVEAL)
                             updated_cells = self.tauler.reveal_cell(i, j)
 
@@ -239,10 +240,12 @@ class MinesweeperGame:
                         #clic dret             
                         x, y = event.pos
                         i, j = y // c.CELLSIZE_PIXELS, x // c.CELLSIZE_PIXELS
-                        self.logger.log_click(self.tauler.get_board(), i, j, FLAG)
+                        if self.tauler.shown_board[i][j] == c.HIDDEN_CELL:
+                            self.logger.log_click(self.tauler.get_board(), i, j, FLAG)
 
-                        print(f"FLAGGED cell (h= {y // c.CELLSIZE_PIXELS}, w= {x // c.CELLSIZE_PIXELS})")  
-                        self.flag_cell(i, j, display)
+                            print(f"FLAGGED cell (h= {y // c.CELLSIZE_PIXELS}, w= {x // c.CELLSIZE_PIXELS})")
+
+                            self.flag_cell(i, j, display)
 
             except GameOver as e:
                 self.logger.save(f"data/game")

@@ -38,6 +38,10 @@ class Board:
         """Returns the HIDDEN cell in position i, j"""
         return int(self.board[i][j])
 
+    def is_number(self, i, j) -> bool:
+        """Returns if the shown icon on the board is a number"""
+        return 1 <= self.shown_board[i][j] <= 8
+
     def get_board(self) -> BoardType:
         return self.shown_board
     def get_hidden_board(self) -> BoardType:
@@ -73,6 +77,15 @@ class Board:
         """Only for generating the NN dataset"""
         self.board[i][j] = c.HIDDEN_CELL
         return
+
+    def has_hidden_neighbours(self, i, j):
+        has_hidden_neighbor = any(
+            self.shown_board[di][dj] == c.HIDDEN_CELL
+            for di in range(max(0, i - 1), min(self.h, i + 2))
+            for dj in range(max(0, j - 1), min(self.w, j + 2))
+            if (di, dj) != (i, j)  # remove this if you want to include (i, j) itself
+                )
+        return has_hidden_neighbor
 
     def reveal_cell(self, i:int, j:int, show_q:set[tuple[int, int]] | None = None) -> set[tuple[int, int]]:
         """Retorna conjunt de celles que s'han de mostrar al revelar la cella (i, j)        
