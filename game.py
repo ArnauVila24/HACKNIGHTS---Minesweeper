@@ -244,8 +244,14 @@ class MinesweeperGame:
                             self.logger.log_click(self.tauler.get_board(), i, j, FLAG)
 
                             print(f"FLAGGED cell (h= {y // c.CELLSIZE_PIXELS}, w= {x // c.CELLSIZE_PIXELS})")
-
                             self.flag_cell(i, j, display)
+
+                        elif self.tauler.shown_board[i][j] == c.FLAGGED_CELL:
+                            self.tauler.unflag_cell(i, j)
+                            icona = self.get_img(c.HIDDEN_CELL)
+                            display.blit(icona, self.get_pixel_coords(j, i))
+                            pygame.display.flip()
+
 
             except GameOver as e:
                 self.logger.save(f"data/game")

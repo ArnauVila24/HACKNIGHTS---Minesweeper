@@ -87,6 +87,10 @@ class Board:
                 )
         return has_hidden_neighbor
 
+    def unflag_cell(self, i, j):
+        assert self.shown_board[i][j] == c.FLAGGED_CELL
+        self.shown_board[i][j] = c.HIDDEN_CELL
+
     def reveal_cell(self, i:int, j:int, show_q:set[tuple[int, int]] | None = None) -> set[tuple[int, int]]:
         """Retorna conjunt de celles que s'han de mostrar al revelar la cella (i, j)        
             La board és privada, està amagada
