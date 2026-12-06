@@ -92,19 +92,17 @@ def merge_datasets(folder: str | Path, out_path: str | Path) -> None:
                         game_id=np.concatenate(gids))
 
 class MinesweeperGame:
-    tauler:Board
+    board:Board
     logger:ClickLogger
-    def __init__(self, tauler = None):
-        if tauler is None:
-            tauler = Board()
-        self.tauler = tauler
+
+    def __init__(self, w: int = c.DEFAULT_W, h: int = c.DEFAULT_H, tauler: Board | None = None):
+        self.board = tauler if tauler is not None else Board(w, h)
         self.logger = ClickLogger()
-        return
 
     def init_board(self) -> pygame.display:
-        tauler_inicial = self.tauler.get_board()
+        tauler_inicial = self.board.get_board()
 
-        CELLS_H, CELLS_W = self.tauler.get_size()
+        CELLS_H, CELLS_W = self.board.get_size()
 
         WINDOW_W = c.CELLSIZE_PIXELS * CELLS_W
         WINDOW_H = c.CELLSIZE_PIXELS * CELLS_H
@@ -161,7 +159,7 @@ class MinesweeperGame:
         img_hidden = pygame.image.load("images/hidden_cell.png")
 
         for i, j in updated_cells:
-            celltype = self.tauler.get_cell(i, j)     
+            celltype = self.board.get_cell(i, j)     
             match celltype:
                 case c.BOMB_CELL:
                     img = img_bomba
@@ -179,18 +177,10 @@ class MinesweeperGame:
         pygame.display.flip()
         return 
 
-    def flag_cell(self, i:int, j:int, display):        
-        
-        self.tauler.shown_board[i][j] = c.FLAGGED_CELL
-        flag = self.get_img(c.FLAGGED_CELL)
-        display.blit(flag, self.get_pixel_coords(j, i))
-        pygame.display.flip()
-
-
     def bomb_exploded(self, display:pygame.display):
-        board = self.tauler.get_board()
-        hidden_board = self.tauler.get_hidden_board()
-        CELLS_H, CELLS_W = self.tauler.get_size()
+        board = self.board.get_board()
+        hidden_board = self.board.get_hidden_board()
+        CELLS_H, CELLS_W = self.board.get_size()
         celles = set()
 
         for i in range(CELLS_H):
@@ -206,53 +196,69 @@ class MinesweeperGame:
         while a:
             for event in pygame.event.get():
                 if event.type == pygame.MOUSEBUTTONDOWN:
-                    return True
+                    return True #keep playing
                 elif event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_SPACE:
-                        return False
+                        return False #dont keep playing
 
     def play(self, display):
+        """Comença una partida amb un tauler nou. Retorna True si el jugador vol continuar jugant, False si vol sortir."""
         running = True
         while running:
             try:
+                #busca moviment
                 for event in pygame.event.get():
                     if event.type == pygame.QUIT:
                         print("Window closed, quitting game")
                         self.logger.save(f"data/game")
                         self.logger.clear()
                         running = False
+                        print(f"Num flags: {self.board.num_flags}, Num bombs: {self.board.num_bombs}, Num revealed: {self.board.revealed_count}, Total cells: {self.board.w * self.board.h}")
+
                     elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                         #clic esq
                         x, y = event.pos
                         i, j = y // c.CELLSIZE_PIXELS, x // c.CELLSIZE_PIXELS
 
-                        if self.tauler.is_number(i, j) and self.tauler.has_hidden_neighbours(i, j):                            
-                            updated_cells = self.tauler.chord(i, j)
+                        if self.board.is_number(i, j) and self.board.has_hidden_neighbours(i, j):                            
+                            updated_cells = self.board.chord(i, j)
                             if updated_cells:
-                                self.logger.log_click(self.tauler.get_board(), i, j, CHORD)
-                        elif self.tauler.shown_board[i][j] == c.HIDDEN_CELL:
-                            self.logger.log_click(self.tauler.get_board(), i, j, REVEAL)
-                            updated_cells = self.tauler.reveal_cell(i, j)
+                                self.logger.log_click(self.board.get_board(), i, j, CHORD)
+                        elif self.board.shown_board[i][j] == c.HIDDEN_CELL:
+                            self.logger.log_click(self.board.get_board(), i, j, REVEAL)
+                            updated_cells = self.board.reveal_cell(i, j)
 
                         self.paint_cells(updated_cells, display)
+                        print(f"Num flags: {self.board.num_flags}, Num bombs: {self.board.num_bombs}, Num revealed: {self.board.revealed_count}, Total cells: {self.board.w * self.board.h}")
+
 
                     elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:     
                         #clic dret             
                         x, y = event.pos
                         i, j = y // c.CELLSIZE_PIXELS, x // c.CELLSIZE_PIXELS
-                        if self.tauler.shown_board[i][j] == c.HIDDEN_CELL:
-                            self.logger.log_click(self.tauler.get_board(), i, j, FLAG)
-
+                        if self.board.shown_board[i][j] == c.HIDDEN_CELL:
+                            self.board.flag_cell(i, j)
+                            self.logger.log_click(self.board.get_board(), i, j, FLAG)
                             print(f"FLAGGED cell (h= {y // c.CELLSIZE_PIXELS}, w= {x // c.CELLSIZE_PIXELS})")
-                            self.flag_cell(i, j, display)
 
-                        elif self.tauler.shown_board[i][j] == c.FLAGGED_CELL:
-                            self.tauler.unflag_cell(i, j)
+                            flag = self.get_img(c.FLAGGED_CELL)
+                            display.blit(flag, self.get_pixel_coords(j, i))
+                            pygame.display.flip()
+
+                        elif self.board.shown_board[i][j] == c.FLAGGED_CELL:
+                            self.board.unflag_cell(i, j)
+                            self.logger.log_click(self.board.get_board(), i, j, FLAG)
+
                             icona = self.get_img(c.HIDDEN_CELL)
                             display.blit(icona, self.get_pixel_coords(j, i))
                             pygame.display.flip()
+                        print(f"Num flags: {self.board.num_flags}, Num bombs: {self.board.num_bombs}, Num revealed: {self.board.revealed_count}, Total cells: {self.board.w * self.board.h}")
 
+                #checkeja si ha guanyat
+                if self.board.check_win():
+                    raise GameOver(won=True)
 
+                #checkeja si ha perdut
             except GameOver as e:
                 self.logger.save(f"data/game")
                 self.logger.clear()
@@ -260,26 +266,20 @@ class MinesweeperGame:
                     print("Displaying Victory Screen...")
                     return True
                 else:
-                    return self.bomb_exploded(display)
+                    return self.bomb_exploded(display) #keep playing yes or no
 
                 running = False   
         pygame.quit()
         return False
 
-def newgame(display):
-    newgame = MinesweeperGame()
-    display = newgame.init_board()
-    continua_jugant = newgame.play(display)
-
-    return continua_jugant
-
 def main():
-    game = MinesweeperGame()
+    cont_playing = True
 
-    display = game.init_board()
-    playing = True
-    while playing:
-        playing = newgame(display)
+    while cont_playing:
+        newgame = MinesweeperGame(10, 10)
+        display = newgame.init_board()
+        cont_playing = newgame.play(display)
+
     print("Stopped playing")
     return
 

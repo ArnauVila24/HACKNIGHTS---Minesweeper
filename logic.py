@@ -21,6 +21,9 @@ class Board:
     w:int
     h:int
     size:tuple[int, int]
+    num_bombs:int
+    num_flags:int
+    revealed_count:int
     _board:BoardType # Una casella de la board MAI SERÀ FLAG NI HIDDEN
     shown_board:BoardType #Una casella de la shown MAI SERÀ BOMBA 
 
@@ -28,7 +31,10 @@ class Board:
         self.w = w
         self.h = h
         self.size = (h, w) #n files i n columnes
-        self.board = self.make_board(w, h)
+        self.num_bombs = int(w*h*0.15)
+        self.num_flags = 0
+        self.revealed_count = 0
+        self._board = self.make_board(w, h)
         self.shown_board = [[c.HIDDEN_CELL for _ in range(w)] for _ in range(h)]
 
     def get_size(self) -> tuple[int, int]:
@@ -36,7 +42,7 @@ class Board:
 
     def get_cell(self, i, j) -> int:
         """Returns the HIDDEN cell in position i, j"""
-        return int(self.board[i][j])
+        return int(self._board[i][j])
 
     def is_number(self, i, j) -> bool:
         """Returns if the shown icon on the board is a number"""
@@ -45,7 +51,7 @@ class Board:
     def get_board(self) -> BoardType:
         return self.shown_board
     def get_hidden_board(self) -> BoardType:
-        return self.board
+        return self._board
 
     def place_bomb(self, board:BoardType, i:int, j:int):
         h, w = len(board), len(board[0])
@@ -56,13 +62,13 @@ class Board:
                 if 0 <= i+di < h and 0 <= j+dj < w:
                     board[i+di][j+dj] += 1 if board[i+di][j+dj] != c.BOMB_CELL  else 0
                 
-    def make_board(self, w:int, h:int, perc = 0.15) -> BoardType:
-        nbombs = int(w*h*0.15)
+    def make_board(self, w:int, h:int) -> BoardType:
+        """TODO: Ho podria canviar per funcions de soroll més sofisticades o algo"""
         board = [[0 for _ in range(w)] for _ in range(h)]                
 
         # random.seed(1234)
         placed_bombs = 0
-        while placed_bombs < nbombs:
+        while placed_bombs < self.num_bombs:
             i, j = random.randint(0, h-1), random.randint(0, w-1)
 
             if board[i][j] == c.BOMB_CELL: #if bomb torna a buscar posició
@@ -75,7 +81,7 @@ class Board:
 
     def hide_cell(self, i:int, j:int):
         """Only for generating the NN dataset"""
-        self.board[i][j] = c.HIDDEN_CELL
+        self._board[i][j] = c.HIDDEN_CELL
         return
 
     def has_hidden_neighbours(self, i, j):
@@ -87,9 +93,15 @@ class Board:
                 )
         return has_hidden_neighbor
 
+    def flag_cell(self, i, j):        
+        assert self.shown_board[i][j] == c.HIDDEN_CELL #per si de cas
+        self.shown_board[i][j] = c.FLAGGED_CELL
+        self.num_flags += 1
+
     def unflag_cell(self, i, j):
         assert self.shown_board[i][j] == c.FLAGGED_CELL
         self.shown_board[i][j] = c.HIDDEN_CELL
+        self.num_flags -= 1
 
     def reveal_cell(self, i:int, j:int, show_q:set[tuple[int, int]] | None = None) -> set[tuple[int, int]]:
         """Retorna conjunt de celles que s'han de mostrar al revelar la cella (i, j)        
@@ -109,17 +121,21 @@ class Board:
         
         show_q.add((i, j))
         cella = self.get_cell(i, j)
+        was_hidden = self.shown_board[i][j] == c.HIDDEN_CELL
         match cella:
             case c.BOMB_CELL:
                 raise GameOver
             case c.EMPTY_CELL:
-                self.shown_board[i][j] = cella 
+                self.shown_board[i][j] = cella
+                if was_hidden:
+                    self.revealed_count += 1
                 for di in range(-1, 2):
                     for dj in range(-1, 2):
-                        self.reveal_cell(i+di, j+dj, show_q) #revel·la les caselles veïnes
-
+                        self.reveal_cell(i+di, j+dj, show_q)   # revel·la les caselles veïnes
             case a if 1 <= a <= 8:
                 self.shown_board[i][j] = cella
+                if was_hidden:
+                    self.revealed_count += 1
             case c.OUT_OF_BOUNDS_CELL:
                 pass
             case c.HIDDEN_CELL | c.FLAGGED_CELL:
@@ -157,6 +173,9 @@ class Board:
                 self.reveal_cell(ni, nj, show_q)
         return show_q
 
+    def check_win(self) -> bool:
+        """Returns if the board is win"""
+        return self.revealed_count == self.w * self.h - self.num_bombs #permet jugar sense flags
 def main():
     a = Board()
     # print(a.get_board())
